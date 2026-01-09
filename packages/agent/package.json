@@ -1,0 +1,26 @@
+{
+    "name": "@exoshell/agent",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "main": "./dist/agent.js",
+    "scripts": {
+        "build": "tsc",
+        "dev": "tsx watch src/agent.ts",
+        "start": "node dist/agent.js",
+        "demo": "tsx src/demo.ts",
+        "clean": "rm -rf dist"
+    },
+    "dependencies": {
+        "@exoshell/shared": "workspace:*",
+        "@google/genai": "^0.3.0",
+        "axios": "^1.6.5",
+        "dotenv": "^16.4.0",
+        "ethers": "^6.11.0"
+    },
+    "devDependencies": {
+        "@types/node": "^20.11.0",
+        "tsx": "^4.7.0",
+        "typescript": "^5.3.0"
+    }
+}

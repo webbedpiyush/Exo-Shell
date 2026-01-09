@@ -1,0 +1,83 @@
+.empty {
+    padding: 24px 16px;
+    text-align: center;
+    color: var(--text-muted);
+}
+
+.hint {
+    font-size: 0.75rem;
+    margin-top: 4px;
+}
+
+.list {
+    padding: 8px;
+    max-height: 200px;
+    overflow-y: auto;
+}
+
+.transaction {
+    padding: 12px;
+    border-radius: 8px;
+    background: var(--bg-tertiary);
+    margin-bottom: 8px;
+}
+
+.transaction:last-child {
+    margin-bottom: 0;
+}
+
+.info {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+}
+
+.amount {
+    font-weight: 600;
+    color: var(--accent-green);
+}
+
+.status {
+    font-size: 0.75rem;
+    padding: 2px 8px;
+    border-radius: 4px;
+    text-transform: uppercase;
+}
+
+.pending {
+    background: rgba(255, 165, 0, 0.2);
+    color: var(--accent-yellow);
+}
+
+.confirmed {
+    background: rgba(0, 217, 166, 0.2);
+    color: var(--accent-green);
+}
+
+.failed {
+    background: rgba(255, 71, 87, 0.2);
+    color: var(--accent-red);
+}
+
+.details {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.hash {
+    font-family: monospace;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
+.link {
+    font-size: 0.75rem;
+    color: var(--accent-blue);
+    text-decoration: none;
+}
+
+.link:hover {
+    text-decoration: underline;
+}

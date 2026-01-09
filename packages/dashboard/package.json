@@ -1,0 +1,26 @@
+{
+    "name": "@exoshell/dashboard",
+    "version": "0.1.0",
+    "private": true,
+    "scripts": {
+        "dev": "next dev -p 3000",
+        "build": "next build",
+        "start": "next start",
+        "lint": "next lint"
+    },
+    "dependencies": {
+        "@exoshell/shared": "workspace:*",
+        "next": "^14.1.0",
+        "react": "^18.2.0",
+        "react-dom": "^18.2.0",
+        "@xterm/xterm": "^5.4.0",
+        "@xterm/addon-fit": "^0.9.0",
+        "lucide-react": "^0.312.0"
+    },
+    "devDependencies": {
+        "@types/node": "^20.11.0",
+        "@types/react": "^18.2.48",
+        "@types/react-dom": "^18.2.18",
+        "typescript": "^5.3.0"
+    }
+}
