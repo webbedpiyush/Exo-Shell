@@ -7,6 +7,7 @@ import { GoogleGenAI } from '@google/genai';
 import type { Request, Response, NextFunction } from 'express';
 import type { SecurityAudit, ExecutionRequest } from '@exoshell/shared';
 import { config$ } from '../config.js';
+import { broadcastEvent } from '../services/broadcast.js';
 
 // ══════════════════════════════════════════════════════════════
 // Gemini Client Initialization
@@ -132,6 +133,15 @@ export async function semanticFirewall(
 
         const auditTimeMs = Date.now() - startTime;
         console.log(`[FIREWALL] Audit completed in ${auditTimeMs}ms:`, audit);
+
+        broadcastEvent('audit:result', {
+            safe: audit.safe,
+            reasoning: audit.reasoning,
+            riskScore: audit.riskScore,
+            threats: audit.threats,
+            auditTimeMs,
+            language,
+        });
 
         if (!audit.safe) {
             res.status(403).json({

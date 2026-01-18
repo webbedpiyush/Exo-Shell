@@ -143,4 +143,26 @@ export interface HealthResponse {
     version: string;
     uptime: number;
     provider: ProviderInfo;
+    /** Whether execution is currently enabled on provider */
+    executionEnabled?: boolean;
+    /** Circuit breaker status (from agent policy layer) */
+    circuitBreaker?: {
+        active: boolean;
+        reason?: string;
+        triggeredAt?: number;
+    };
+    /** Policy state from agent layer */
+    policyState?: {
+        day: string;
+        dailySpendUsdc: number;
+        lastRecipient?: string;
+        violationCount: number;
+        lastViolation?: {
+            reason: string;
+            recipient?: string;
+            amountUsdc?: string;
+            timestamp: number;
+        };
+        updatedAt: number;
+    };
 }

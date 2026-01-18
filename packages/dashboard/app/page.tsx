@@ -23,6 +23,25 @@ interface ProviderInfo {
         balance: string;
         languages: string[];
     };
+    executionEnabled?: boolean;
+    circuitBreaker?: {
+        active: boolean;
+        reason?: string;
+        triggeredAt?: number;
+    };
+    policyState?: {
+        day: string;
+        dailySpendUsdc: number;
+        lastRecipient?: string;
+        violationCount: number;
+        lastViolation?: {
+            reason: string;
+            recipient?: string;
+            amountUsdc?: string;
+            timestamp: number;
+        };
+        updatedAt: number;
+    };
 }
 
 export default function Dashboard() {
@@ -30,6 +49,15 @@ export default function Dashboard() {
     const [transactions, setTransactions] = useState<Transaction[]>([]);
     const [terminalOutput, setTerminalOutput] = useState<string[]>([]);
     const [providerInfo, setProviderInfo] = useState<ProviderInfo | null>(null);
+    const [executionEnabled, setExecutionEnabled] = useState<boolean | null>(null);
+    const [lastAudit, setLastAudit] = useState<{
+        safe: boolean;
+        reasoning: string;
+        riskScore: number;
+        threats: string[];
+        auditTimeMs: number;
+        language: string;
+    } | null>(null);
     const wsRef = useRef<WebSocket | null>(null);
 
     // Connect to WebSocket
@@ -74,6 +102,27 @@ export default function Dashboard() {
         const { event, data } = message;
 
         switch (event) {
+            case 'audit:result':
+                setLastAudit({
+                    safe: Boolean(data.safe),
+                    reasoning: String(data.reasoning || ''),
+                    riskScore: Number(data.riskScore || 0),
+                    threats: Array.isArray(data.threats) ? (data.threats as string[]) : [],
+                    auditTimeMs: Number(data.auditTimeMs || 0),
+                    language: String(data.language || ''),
+                });
+                addTerminalLine(
+                    `[AUDIT] ${data.safe ? 'SAFE' : 'BLOCKED'} (${data.riskScore}) ${data.reasoning}`
+                );
+                break;
+            case 'control:paused':
+                addTerminalLine('[CTRL] Execution paused by provider');
+                setExecutionEnabled(false);
+                break;
+            case 'control:resumed':
+                addTerminalLine('[CTRL] Execution resumed by provider');
+                setExecutionEnabled(true);
+                break;
             case 'job:start':
                 addTerminalLine(`[JOB] Starting: ${data.jobId}`);
                 addTerminalLine(`[JOB] Language: ${data.language}`);
@@ -107,8 +156,22 @@ export default function Dashboard() {
             const res = await fetch(`${url}/health`);
             const data = await res.json();
             setProviderInfo(data);
+            setExecutionEnabled(typeof data.executionEnabled === 'boolean' ? data.executionEnabled : null);
         } catch {
             console.log('Provider not available');
+        }
+    };
+
+    const updateExecutionState = async (enabled: boolean) => {
+        const url = process.env.NEXT_PUBLIC_PROVIDER_URL || 'http://localhost:3001';
+        const endpoint = enabled ? '/control/resume' : '/control/pause';
+        try {
+            const res = await fetch(`${url}${endpoint}`, { method: 'POST' });
+            const data = await res.json();
+            setExecutionEnabled(data.executionEnabled);
+            addTerminalLine(`[CTRL] Execution ${data.executionEnabled ? 'resumed' : 'paused'}`);
+        } catch {
+            addTerminalLine('[CTRL] Failed to update execution state');
         }
     };
 
@@ -175,6 +238,71 @@ export default function Dashboard() {
                                             <span key={l} className={styles.tag}>{l}</span>
                                         ))}
                                     </span>
+                                </div>
+                                <div className={styles.stat}>
+                                    <span className={styles.label}>Execution</span>
+                                    <span className={styles.value}>
+                                        {executionEnabled === null ? 'Unknown' : executionEnabled ? 'Enabled' : 'Paused'}
+                                    </span>
+                                </div>
+                                <div className={styles.stat}>
+                                    <span className={styles.label}>Circuit Breaker</span>
+                                    <span className={styles.value}>
+                                        {providerInfo.circuitBreaker?.active
+                                            ? `Active${providerInfo.circuitBreaker.reason ? ` (${providerInfo.circuitBreaker.reason})` : ''}`
+                                            : 'Inactive'}
+                                    </span>
+                                </div>
+                                <div className={styles.stat}>
+                                    <span className={styles.label}>Daily Spend</span>
+                                    <span className={styles.value}>
+                                        {providerInfo.policyState?.dailySpendUsdc ?? 0} USDC
+                                    </span>
+                                </div>
+                                <div className={styles.stat}>
+                                    <span className={styles.label}>Last Recipient</span>
+                                    <span className={styles.value}>
+                                        {providerInfo.policyState?.lastRecipient || '—'}
+                                    </span>
+                                </div>
+                                <div className={styles.stat}>
+                                    <span className={styles.label}>Policy Violations</span>
+                                    <span className={styles.value}>
+                                        {providerInfo.policyState?.violationCount ?? 0}
+                                    </span>
+                                </div>
+                                <div className={styles.stat}>
+                                    <span className={styles.label}>Last Audit</span>
+                                    <span className={styles.value}>
+                                        {lastAudit
+                                            ? `${lastAudit.safe ? 'SAFE' : 'BLOCKED'} (${lastAudit.riskScore})`
+                                            : '—'}
+                                    </span>
+                                </div>
+                                <div className={styles.stat}>
+                                    <span className={styles.label}>Audit Reasoning</span>
+                                    <span className={styles.value}>
+                                        {lastAudit?.reasoning || '—'}
+                                    </span>
+                                </div>
+                                <div className={styles.stat}>
+                                    <span className={styles.label}>Controls</span>
+                                    <div className={styles.controlButtons}>
+                                        <button
+                                            className={`${styles.controlButton} ${styles.danger}`}
+                                            onClick={() => updateExecutionState(false)}
+                                            disabled={executionEnabled === false}
+                                        >
+                                            Emergency Stop
+                                        </button>
+                                        <button
+                                            className={`${styles.controlButton} ${styles.success}`}
+                                            onClick={() => updateExecutionState(true)}
+                                            disabled={executionEnabled === true}
+                                        >
+                                            Resume
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
                         ) : (

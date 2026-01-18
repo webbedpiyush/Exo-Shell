@@ -103,6 +103,54 @@
     color: var(--accent-blue);
 }
 
+.controlButtons {
+    display: flex;
+    gap: 8px;
+    margin-left: auto;
+}
+
+.controlButton {
+    border: 1px solid var(--border-color);
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    padding: 6px 10px;
+    border-radius: 6px;
+    font-size: 0.75rem;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.controlButton:hover {
+    border-color: var(--accent-blue);
+    color: var(--accent-blue);
+}
+
+.danger {
+    border-color: rgba(255, 71, 87, 0.4);
+    color: var(--accent-red);
+}
+
+.danger:hover {
+    border-color: var(--accent-red);
+    box-shadow: 0 0 8px rgba(255, 71, 87, 0.2);
+}
+
+.success {
+    border-color: rgba(0, 217, 166, 0.4);
+    color: var(--accent-green);
+}
+
+.success:hover {
+    border-color: var(--accent-green);
+    box-shadow: 0 0 8px rgba(0, 217, 166, 0.2);
+}
+
+.controlButton:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    box-shadow: none;
+}
+
 .terminalContent {
     flex: 1;
     overflow: hidden;

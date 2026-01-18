@@ -7,29 +7,26 @@
  */
 
 import { ethers } from 'ethers';
-import { ARC_TESTNET } from '@exoshell/shared';
+import { ARC_TESTNET, type WalletAdapter, type WalletInfo, type TransactionResult } from '@exoshell/shared';
 import { agentConfig } from '../config.js';
+import {
+    auditTransaction,
+    checkSessionLimits,
+    checkTransactionPolicy,
+    recordSessionSpend,
+    recordPolicySpend,
+    recordSuccessfulPayment,
+} from '../policy/index.js';
 
 // ══════════════════════════════════════════════════════════════
 // Types
 // ══════════════════════════════════════════════════════════════
 
-export interface WalletInfo {
-    address: string;
-    balance: string;
-}
-
-export interface TransactionResult {
-    success: boolean;
-    txHash: string;
-    error?: string;
-}
-
 // ══════════════════════════════════════════════════════════════
-// Wallet Service Class
+// Wallet Service Class (EOA Adapter)
 // ══════════════════════════════════════════════════════════════
 
-export class CircleWalletService {
+export class CircleWalletService implements WalletAdapter {
     private provider: ethers.JsonRpcProvider;
     private wallet: ethers.Wallet | ethers.HDNodeWallet | null = null;
 
@@ -38,6 +35,7 @@ export class CircleWalletService {
             chainId: agentConfig.arc.chainId,
             name: 'arc-testnet',
         });
+        this.provider.pollingInterval = agentConfig.arc.pollingIntervalMs;
     }
 
     /**
@@ -94,7 +92,7 @@ export class CircleWalletService {
     /**
      * Send USDC payment
      */
-    async sendPayment(to: string, amountUsdc: string): Promise<TransactionResult> {
+    async sendPayment(to: string, amountUsdc: string, intent?: string): Promise<TransactionResult> {
         if (!this.wallet) throw new Error('Wallet not initialized');
 
         try {
@@ -103,6 +101,51 @@ export class CircleWalletService {
 
             // Convert USDC amount to wei (6 decimals)
             const amountWei = ethers.parseUnits(amountUsdc, 6);
+
+            const sessionCheck = checkSessionLimits(amountUsdc);
+            if (!sessionCheck.allowed) {
+                return {
+                    success: false,
+                    txHash: '',
+                    error: `Session key blocked: ${sessionCheck.reason}`,
+                };
+            }
+
+            const policyResult = checkTransactionPolicy({
+                recipient: toAddress,
+                amountUsdc,
+            });
+
+            if (!policyResult.allowed) {
+                return {
+                    success: false,
+                    txHash: '',
+                    error: `Policy blocked: ${policyResult.reason}`,
+                };
+            }
+
+            if (policyResult.flags && policyResult.flags.length > 0) {
+                console.warn('[WALLET] Policy warnings:', policyResult.flags.join(', '));
+            }
+
+            const auditIntent =
+                intent ||
+                `Pay ${amountUsdc} USDC to ${toAddress} for x402 execution on Arc`;
+
+            const audit = await auditTransaction({
+                intent: auditIntent,
+                recipient: toAddress,
+                amountUsdc,
+                chainId: agentConfig.arc.chainId,
+            });
+
+            if (!audit.approved) {
+                return {
+                    success: false,
+                    txHash: '',
+                    error: `Audit blocked: ${audit.reason}`,
+                };
+            }
 
             console.log(`[WALLET] Sending ${amountUsdc} USDC to ${toAddress}`);
 
@@ -114,8 +157,8 @@ export class CircleWalletService {
 
             console.log(`[WALLET] Transaction sent: ${tx.hash}`);
 
-            // Wait for confirmation (Arc has <1s finality)
-            const receipt = await tx.wait();
+            // Wait for confirmation (Arc has sub-second finality)
+            const receipt = await this.waitForFinality(tx.hash);
 
             if (!receipt || receipt.status !== 1) {
                 return {
@@ -124,6 +167,13 @@ export class CircleWalletService {
                     error: 'Transaction failed',
                 };
             }
+
+            recordSessionSpend(amountUsdc);
+            recordSuccessfulPayment({
+                recipient: toAddress,
+                amountUsdc,
+            });
+            recordPolicySpend(toAddress, amountUsdc);
 
             console.log(`[WALLET] Transaction confirmed: ${tx.hash}`);
 
@@ -148,6 +198,21 @@ export class CircleWalletService {
     async signMessage(message: string): Promise<string> {
         if (!this.wallet) throw new Error('Wallet not initialized');
         return this.wallet.signMessage(message);
+    }
+
+    /**
+     * Fast finality wait optimized for Arc
+     */
+    private async waitForFinality(txHash: string): Promise<ethers.TransactionReceipt | null> {
+        try {
+            return await this.provider.waitForTransaction(
+                txHash,
+                1,
+                agentConfig.arc.finalityTimeoutMs
+            );
+        } catch {
+            return null;
+        }
     }
 }
 

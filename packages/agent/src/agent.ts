@@ -5,7 +5,7 @@
 
 import { GoogleGenAI } from '@google/genai';
 import { agentConfig } from './config.js';
-import { walletService } from './services/circleWallet.js';
+import { walletService } from './services/walletAdapter.js';
 import { x402Client } from './services/x402Client.js';
 import { agentTools } from './gemini/tools.js';
 import type { ExecutionRequest } from '@exoshell/shared';

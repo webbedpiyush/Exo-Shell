@@ -9,6 +9,8 @@
         "dev": "tsx watch src/agent.ts",
         "start": "node dist/agent.js",
         "demo": "tsx src/demo.ts",
+        "demo:flow": "tsx src/demoFlow.ts",
+        "session:key": "tsx src/sessionKey.ts",
         "clean": "rm -rf dist"
     },
     "dependencies": {

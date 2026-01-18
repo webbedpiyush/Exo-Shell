@@ -20,6 +20,8 @@ export const agentConfig = {
         rpcUrl: process.env.ARC_RPC_URL || ARC_TESTNET.rpcUrl,
         chainId: parseInt(process.env.ARC_CHAIN_ID || String(ARC_TESTNET.chainId), 10),
         explorerUrl: process.env.ARC_EXPLORER_URL || ARC_TESTNET.explorerUrl,
+        pollingIntervalMs: parseInt(process.env.ARC_POLLING_INTERVAL_MS || '500', 10),
+        finalityTimeoutMs: parseInt(process.env.ARC_FINALITY_TIMEOUT_MS || '5000', 10),
     },
 
     // Circle Wallet

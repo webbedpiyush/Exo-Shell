@@ -71,6 +71,34 @@ pnpm --filter @exoshell/agent demo
 ```
 ---
 
+## Implemented Features by Package
+
+### Agent (`packages/agent`)
+- Gemini tool-calling with remote execution
+- Policy engine: per-tx limits, daily caps, velocity limits, allowlist
+- Circuit breaker with persisted state
+- Session key demo with spend/tx limits
+- x402 client with pay → deliver timing log
+- Wallet adapter abstraction (EOA + SCA stub)
+- Demo flows: interactive CLI and timing showcase
+
+### Provider (`packages/provider`)
+- HTTP API: `/health`, `/info`, `/execute`
+- WebSocket streaming for job and audit events
+- Gemini semantic firewall for malicious code
+- x402 verification with nonce + expiry checks
+- Hardened Docker sandbox execution
+- Emergency stop controls (`/control/pause`, `/control/resume`)
+
+### Dashboard (`packages/dashboard`)
+- Live execution output terminal
+- Provider status, wallet, and transaction log
+- Risk & policy stats (daily spend, last recipient, violations)
+- Circuit breaker + execution status display
+- Emergency Stop / Resume controls
+
+---
+
 ## Security Features
 
 ### Docker Hardening

@@ -5,7 +5,7 @@
 
 import axios, { type AxiosError, type AxiosInstance } from 'axios';
 import type { PaymentSignature, ExecutionRequest, ExecutionResult } from '@exoshell/shared';
-import { walletService } from './circleWallet.js';
+import { walletService } from './walletAdapter.js';
 import { agentConfig } from '../config.js';
 
 // ══════════════════════════════════════════════════════════════
@@ -28,6 +28,10 @@ interface PaymentRequiredError {
         amountUsdc: number;
         expiresAt: number;
     };
+}
+
+interface PaymentRequirementHeader {
+    nonce: string;
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -91,7 +95,11 @@ export class X402Client {
         originalRequest: ExecutionRequest,
         error: AxiosError<PaymentRequiredError>
     ): Promise<ExecuteResult> {
+        const startTimeMs = Date.now();
         const paymentInfo = error.response?.data?.payment;
+        const headerNonce = this.extractNonceFromHeader(
+            error.response?.headers?.['www-authenticate']
+        );
 
         if (!paymentInfo) {
             return {
@@ -123,7 +131,8 @@ export class X402Client {
         // Step 3: Execute payment
         const paymentResult = await walletService.sendPayment(
             paymentInfo.recipient,
-            paymentInfo.amountUsdc.toString()
+            paymentInfo.amountUsdc.toString(),
+            `x402 payment for remote code execution (${originalRequest.language})`
         );
 
         if (!paymentResult.success) {
@@ -138,7 +147,7 @@ export class X402Client {
         // Step 4: Create payment signature
         const paymentSig: PaymentSignature = {
             txHash: paymentResult.txHash,
-            nonce: '', // Will be extracted from WWW-Authenticate in production
+            nonce: headerNonce || '',
             timestamp: Date.now(),
         };
 
@@ -154,6 +163,8 @@ export class X402Client {
                 },
             });
 
+            const elapsedMs = Date.now() - startTimeMs;
+            console.log(`[x402] Pay → deliver in ${elapsedMs}ms`);
             console.log(`[x402] Execution successful!`);
 
             return {
@@ -195,6 +206,26 @@ export class X402Client {
         } catch {
             return false;
         }
+    }
+
+    /**
+     * Extract nonce from WWW-Authenticate x402 header
+     */
+    private extractNonceFromHeader(headerValue?: string): string | null {
+        if (!headerValue) return null;
+        const trimmed = headerValue.trim();
+        if (!trimmed.startsWith('x402 ')) return null;
+        const token = trimmed.slice('x402 '.length);
+        try {
+            const decoded = Buffer.from(token, 'base64').toString('utf-8');
+            const parsed = JSON.parse(decoded) as PaymentRequirementHeader;
+            if (parsed && typeof parsed.nonce === 'string' && parsed.nonce.length > 0) {
+                return parsed.nonce;
+            }
+        } catch {
+            return null;
+        }
+        return null;
     }
 }
 

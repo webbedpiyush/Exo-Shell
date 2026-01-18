@@ -7,12 +7,15 @@ import express from 'express';
 import cors from 'cors';
 import { WebSocketServer, WebSocket } from 'ws';
 import { createServer } from 'http';
+import { existsSync, readFileSync } from 'fs';
+import { resolve } from 'path';
 import { v4 as uuidv4 } from 'uuid';
 
 import { config$ } from './config.js';
 import { semanticFirewall } from './middleware/semanticFirewall.js';
 import { x402Middleware, type PaymentVerifiedRequest } from './middleware/x402Middleware.js';
 import { executeCode, checkDockerHealth } from './services/dockerExecutor.js';
+import { setBroadcaster } from './services/broadcast.js';
 import { ethers } from 'ethers';
 import type { HealthResponse, ProviderInfo } from '@exoshell/shared';
 
@@ -25,6 +28,71 @@ const httpServer = createServer(app);
 
 app.use(cors());
 app.use(express.json({ limit: '1mb' }));
+
+// Global execution control (emergency stop)
+let executionEnabled = true;
+
+function getCircuitBreakerStatus(): { active: boolean; reason?: string; triggeredAt?: number } | undefined {
+    try {
+        const stateDir = process.env.EXOSHELL_STATE_DIR || process.cwd();
+        const stateFile = resolve(stateDir, '.exoshell', 'circuit-breaker.json');
+        if (!existsSync(stateFile)) {
+            return undefined;
+        }
+        const raw = readFileSync(stateFile, 'utf-8');
+        const parsed = JSON.parse(raw) as { active: boolean; reason?: string; triggeredAt?: number };
+        if (typeof parsed.active !== 'boolean') {
+            return undefined;
+        }
+        return parsed;
+    } catch {
+        return undefined;
+    }
+}
+
+function getPolicyState():
+    | {
+          day: string;
+          dailySpendUsdc: number;
+          lastRecipient?: string;
+          violationCount: number;
+          lastViolation?: {
+              reason: string;
+              recipient?: string;
+              amountUsdc?: string;
+              timestamp: number;
+          };
+          updatedAt: number;
+      }
+    | undefined {
+    try {
+        const stateDir = process.env.EXOSHELL_STATE_DIR || process.cwd();
+        const stateFile = resolve(stateDir, '.exoshell', 'policy-state.json');
+        if (!existsSync(stateFile)) {
+            return undefined;
+        }
+        const raw = readFileSync(stateFile, 'utf-8');
+        const parsed = JSON.parse(raw) as {
+            day: string;
+            dailySpendUsdc: number;
+            lastRecipient?: string;
+            violationCount: number;
+            lastViolation?: {
+                reason: string;
+                recipient?: string;
+                amountUsdc?: string;
+                timestamp: number;
+            };
+            updatedAt: number;
+        };
+        if (!parsed || typeof parsed.dailySpendUsdc !== 'number') {
+            return undefined;
+        }
+        return parsed;
+    } catch {
+        return undefined;
+    }
+}
 
 // ══════════════════════════════════════════════════════════════
 // WebSocket for Real-time Output Streaming
@@ -53,6 +121,8 @@ function broadcastToClients(event: string, data: unknown): void {
         }
     });
 }
+
+setBroadcaster(broadcastToClients);
 
 // ══════════════════════════════════════════════════════════════
 // Routes
@@ -90,6 +160,9 @@ app.get('/health', async (_req, res) => {
         version: '0.1.0',
         uptime: process.uptime(),
         provider: providerInfo,
+        executionEnabled,
+        circuitBreaker: getCircuitBreakerStatus(),
+        policyState: getPolicyState(),
     };
 
     res.json(response);
@@ -108,12 +181,34 @@ app.get('/info', (_req, res) => {
     });
 });
 
+// Control endpoints for emergency stop
+app.post('/control/pause', (_req, res) => {
+    executionEnabled = false;
+    broadcastToClients('control:paused', { executionEnabled });
+    res.json({ success: true, executionEnabled });
+});
+
+app.post('/control/resume', (_req, res) => {
+    executionEnabled = true;
+    broadcastToClients('control:resumed', { executionEnabled });
+    res.json({ success: true, executionEnabled });
+});
+
 // Execute Code - Protected by Semantic Firewall + x402
 app.post(
     '/execute',
     semanticFirewall,
     x402Middleware,
     async (req: PaymentVerifiedRequest, res) => {
+        if (!executionEnabled) {
+            res.status(423).json({
+                success: false,
+                error: 'Execution paused by provider',
+                code: 'EXECUTION_PAUSED',
+            });
+            return;
+        }
+
         const jobId = uuidv4();
 
         try {

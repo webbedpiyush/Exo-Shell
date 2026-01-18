@@ -15,7 +15,7 @@ import type { AuditedRequest } from './semanticFirewall.js';
 // Replay Attack Prevention
 // ══════════════════════════════════════════════════════════════
 
-const usedNonces = new Set<string>();
+const usedNonces = new Map<string, number>();
 const usedTxHashes = new Set<string>();
 
 // Clean up old nonces every hour
@@ -147,8 +147,8 @@ export async function x402Middleware(
             expiresAt,
         };
 
-        // Store nonce for verification
-        usedNonces.add(nonce);
+        // Store nonce with expiry for verification
+        usedNonces.set(nonce, expiresAt);
         setTimeout(() => usedNonces.delete(nonce), 5 * 60 * 1000);
 
         res.setHeader('WWW-Authenticate', `x402 ${encodePaymentRequirement(paymentReq)}`);
@@ -183,6 +183,33 @@ export async function x402Middleware(
         return;
     }
 
+    if (!paymentSig.nonce) {
+        res.status(400).json({
+            error: 'Missing payment nonce',
+            code: 'MISSING_NONCE',
+        });
+        return;
+    }
+
+    const nonceExpiry = usedNonces.get(paymentSig.nonce);
+    if (!nonceExpiry) {
+        res.status(403).json({
+            error: 'Unknown or expired payment nonce',
+            code: 'INVALID_NONCE',
+        });
+        return;
+    }
+
+    const now = Math.floor(Date.now() / 1000);
+    if (nonceExpiry < now) {
+        usedNonces.delete(paymentSig.nonce);
+        res.status(403).json({
+            error: 'Payment nonce expired',
+            code: 'NONCE_EXPIRED',
+        });
+        return;
+    }
+
     // Check for replay attack
     if (usedTxHashes.has(paymentSig.txHash)) {
         res.status(403).json({
@@ -208,8 +235,9 @@ export async function x402Middleware(
         return;
     }
 
-    // Mark transaction as used
+    // Mark transaction and nonce as used
     usedTxHashes.add(paymentSig.txHash);
+    usedNonces.delete(paymentSig.nonce);
 
     // Attach payment info to request
     req.paymentTxHash = paymentSig.txHash;
